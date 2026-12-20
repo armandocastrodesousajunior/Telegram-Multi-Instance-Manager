@@ -175,10 +175,28 @@ async function dispatchSingleWebhookWithRetry(
 }
 
 /**
+ * Verifica se o evento pertence a um grupo, supergrupo ou canal do Telegram.
+ */
+function detectGroupOrChannel(payload: any, dispatchMeta?: { isGroupOrChannel?: boolean }): boolean {
+  if (dispatchMeta?.isGroupOrChannel) return true;
+  if (payload?.channelId) return true;
+  if (payload?.chatId !== undefined && payload?.chatId !== null) {
+    const chatIdStr = String(payload.chatId).trim();
+    if (chatIdStr.startsWith('-')) return true;
+  }
+  return false;
+}
+
+/**
  * Despacha eventos para os webhooks ativos configurados para a instância.
  * Utiliza Cache em Memória RAM ou Redis (Zero Dependência do PostgreSQL a cada mensagem).
  */
-export async function dispatchWebhook(instanceId: string, eventName: string, payload: any) {
+export async function dispatchWebhook(
+  instanceId: string,
+  eventName: string,
+  payload: any,
+  dispatchMeta?: { isGroupOrChannel?: boolean }
+) {
   try {
     // 1. Busca webhooks e dados da instância do CACHE (Memória ou Redis)
     // ZERO consultas ao PostgreSQL durante o tráfego contínuo de mensagens!
@@ -192,6 +210,7 @@ export async function dispatchWebhook(instanceId: string, eventName: string, pay
     }
 
     const endpoint = process.env.PUBLIC_URL || process.env.NEXT_PUBLIC_BASE_URL || 'http://localhost:3000';
+    const isGroupOrChannel = detectGroupOrChannel(payload, dispatchMeta);
 
     // Normalização defensiva: garante que o campo 'phone' esteja sempre presente no objeto 'data'
     const normalizedData = (typeof payload === 'object' && payload !== null)
@@ -209,6 +228,12 @@ export async function dispatchWebhook(instanceId: string, eventName: string, pay
       if (events.includes(eventName) || events.includes('*')) {
         // Filtra mensagens saintes se o webhook tiver includeOutgoing = false
         if (!webhook.includeOutgoing && payload?.isOutgoing) {
+          continue;
+        }
+
+        // Filtra grupos, supergrupos e canais se ignoreGroups estiver ativado (padrão: true)
+        const ignoreGroups = webhook.ignoreGroups !== undefined ? Boolean(webhook.ignoreGroups) : true;
+        if (ignoreGroups && isGroupOrChannel) {
           continue;
         }
 

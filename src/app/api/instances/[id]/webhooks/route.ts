@@ -52,7 +52,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     }
 
     const body = await req.json();
-    const { name, url, events, includeOutgoing = true } = body;
+    const { name, url, events, includeOutgoing = true, ignoreGroups = true } = body;
 
     if (!url || typeof url !== 'string' || !url.trim()) {
       return NextResponse.json({ error: 'Webhook URL is required and must be a string' }, { status: 400 });
@@ -67,7 +67,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         name: webhookName,
         url: url.trim(),
         events: JSON.stringify(webhookEvents),
-        includeOutgoing: Boolean(includeOutgoing)
+        includeOutgoing: Boolean(includeOutgoing),
+        ignoreGroups: Boolean(ignoreGroups)
       }
     });
 

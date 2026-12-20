@@ -94,7 +94,12 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ins
         mediaUrl: undefined, // You might want to implement a route to fetch bot media later if needed
       };
 
-      await dispatchWebhook(instanceId, 'message', payload);
+      const isGroupOrChannel = Boolean(
+        (msg.chat?.type && msg.chat.type !== 'private') ||
+        (msg.chat?.id !== undefined && String(msg.chat.id).startsWith('-'))
+      );
+
+      await dispatchWebhook(instanceId, 'message', payload, { isGroupOrChannel });
       
       // Process pending destructions after a user reply
       if (!payload.isOutgoing) {
@@ -122,7 +127,12 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ins
         mediaUrl: undefined,
       };
 
-      await dispatchWebhook(instanceId, 'edited_message', payload);
+      const isGroupOrChannel = Boolean(
+        (msg.chat?.type && msg.chat.type !== 'private') ||
+        (msg.chat?.id !== undefined && String(msg.chat.id).startsWith('-'))
+      );
+
+      await dispatchWebhook(instanceId, 'edited_message', payload, { isGroupOrChannel });
     }
 
     // Handle business connection events
@@ -164,7 +174,12 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ins
       };
 
       // Dispatch as a normal message for internal CRM integration
-      await dispatchWebhook(instanceId, 'message', payload);
+      const isGroupOrChannel = Boolean(
+        (msg.chat?.type && msg.chat.type !== 'private') ||
+        (msg.chat?.id !== undefined && String(msg.chat.id).startsWith('-'))
+      );
+
+      await dispatchWebhook(instanceId, 'message', payload, { isGroupOrChannel });
       
       if (!payload.isOutgoing) {
         await processPendingDestructions(instance, payload.chatId);
@@ -191,7 +206,12 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ins
         mediaUrl: undefined,
       };
 
-      await dispatchWebhook(instanceId, 'edited_message', payload);
+      const isGroupOrChannel = Boolean(
+        (msg.chat?.type && msg.chat.type !== 'private') ||
+        (msg.chat?.id !== undefined && String(msg.chat.id).startsWith('-'))
+      );
+
+      await dispatchWebhook(instanceId, 'edited_message', payload, { isGroupOrChannel });
     }
 
     return NextResponse.json({ ok: true });

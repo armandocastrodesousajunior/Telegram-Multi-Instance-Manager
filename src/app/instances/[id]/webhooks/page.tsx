@@ -14,6 +14,7 @@ interface Webhook {
   name: string;
   active: boolean;
   includeOutgoing: boolean;
+  ignoreGroups: boolean;
 }
 
 export default function InstanceWebhooksPage() {
@@ -32,6 +33,7 @@ export default function InstanceWebhooksPage() {
   const [formUrl, setFormUrl] = useState("");
   const [formEvents, setFormEvents] = useState<string[]>([]);
   const [formIncludeOutgoing, setFormIncludeOutgoing] = useState(true);
+  const [formIgnoreGroups, setFormIgnoreGroups] = useState(true);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -72,6 +74,7 @@ export default function InstanceWebhooksPage() {
     setFormUrl(webhook.url);
     setFormEvents(webhook.events);
     setFormIncludeOutgoing(webhook.includeOutgoing ?? true);
+    setFormIgnoreGroups(webhook.ignoreGroups ?? true);
     setShowForm(true);
   };
 
@@ -97,14 +100,16 @@ export default function InstanceWebhooksPage() {
           name: formName,
           url: formUrl,
           events: formEvents,
-          includeOutgoing: formIncludeOutgoing
+          includeOutgoing: formIncludeOutgoing,
+          ignoreGroups: formIgnoreGroups
         });
       } else {
         await apiClient.post(`/api/instances/${id}/webhooks`, {
           name: formName,
           url: formUrl,
           events: formEvents,
-          includeOutgoing: formIncludeOutgoing
+          includeOutgoing: formIncludeOutgoing,
+          ignoreGroups: formIgnoreGroups
         });
       }
       setShowForm(false);
@@ -124,6 +129,7 @@ export default function InstanceWebhooksPage() {
     setFormUrl("");
     setFormEvents([]);
     setFormIncludeOutgoing(true);
+    setFormIgnoreGroups(true);
     setShowForm(true);
   };
 
@@ -164,6 +170,15 @@ export default function InstanceWebhooksPage() {
                         {wh.events.length > 3 && (
                           <span className="badge" style={{ backgroundColor: "rgba(255, 255, 255, 0.05)" }}>+{wh.events.length - 3} more</span>
                         )}
+                        <span
+                          className="badge"
+                          style={{
+                            backgroundColor: (wh.ignoreGroups ?? true) ? "rgba(16, 185, 129, 0.12)" : "rgba(245, 158, 11, 0.12)",
+                            color: (wh.ignoreGroups ?? true) ? "#34d399" : "#fbbf24"
+                          }}
+                        >
+                          {(wh.ignoreGroups ?? true) ? "Ignora Grupos/Canais" : "Inclui Grupos/Canais"}
+                        </span>
                       </div>
                     </div>
                     <div style={{ display: "flex", gap: "8px" }}>
@@ -238,6 +253,21 @@ export default function InstanceWebhooksPage() {
                   <div>
                     <div style={{ fontSize: "14px", fontWeight: 500 }}>Incluir Mensagens Enviadas por Mim</div>
                     <div style={{ fontSize: "12px", color: "var(--text-secondary)" }}>Se desativado, recebe apenas as mensagens enviadas pelo lead.</div>
+                  </div>
+                </div>
+
+                <div style={{ marginBottom: "24px", display: "flex", alignItems: "center", gap: "12px" }}>
+                  <label className="switch">
+                    <input 
+                      type="checkbox" 
+                      checked={formIgnoreGroups} 
+                      onChange={(e) => setFormIgnoreGroups(e.target.checked)} 
+                    />
+                    <span className="slider round"></span>
+                  </label>
+                  <div>
+                    <div style={{ fontSize: "14px", fontWeight: 500 }}>Ignorar Grupos e Canais</div>
+                    <div style={{ fontSize: "12px", color: "var(--text-secondary)" }}>Se ativado, ignora mensagens e eventos vindos de grupos, supergrupos e canais (recebe apenas conversas privadas).</div>
                   </div>
                 </div>
 

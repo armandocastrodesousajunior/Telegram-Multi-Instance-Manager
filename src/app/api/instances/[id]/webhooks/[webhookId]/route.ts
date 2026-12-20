@@ -22,7 +22,8 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
     if (body.url !== undefined) dataToUpdate.url = body.url;
     if (body.events !== undefined) dataToUpdate.events = JSON.stringify(body.events);
     if (body.active !== undefined) dataToUpdate.active = body.active;
-    if (body.includeOutgoing !== undefined) dataToUpdate.includeOutgoing = body.includeOutgoing;
+    if (body.includeOutgoing !== undefined) dataToUpdate.includeOutgoing = Boolean(body.includeOutgoing);
+    if (body.ignoreGroups !== undefined) dataToUpdate.ignoreGroups = Boolean(body.ignoreGroups);
 
     const webhook = await prisma.webhook.update({
       where: { id: webhookId },

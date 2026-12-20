@@ -218,6 +218,9 @@ async function processIncomingMessageEvent(
   trackUpdatePts(instanceId, (event as any).originalUpdate);
 
   const chatIdStr = message.chatId?.toString();
+  const isGroupOrChannel =
+    Boolean(message.peerId && message.peerId.className !== 'PeerUser') ||
+    Boolean(chatIdStr && chatIdStr.startsWith('-'));
 
   // Deduplicação atômica (evita duplicata entre tempo real e GetDifference)
   if (!claimMessageEvent(instanceId, eventType, chatIdStr, message.id)) {
@@ -229,20 +232,25 @@ async function processIncomingMessageEvent(
   const { type, mediaUrl } = extractMediaInfo(instanceId, message);
 
   // Dispara o webhook imediatamente (o dispatcher já é não-bloqueante com fila e retry)
-  await dispatchWebhook(instanceId, eventType, {
-    id: message.id,
-    type,
-    content: message.message || '',
-    senderId: message.senderId?.toString(),
-    phone,
-    chatId: chatIdStr,
-    date: message.date,
-    isOutgoing: message.out,
-    mediaUrl,
-  });
+  await dispatchWebhook(
+    instanceId,
+    eventType,
+    {
+      id: message.id,
+      type,
+      content: message.message || '',
+      senderId: message.senderId?.toString(),
+      phone,
+      chatId: chatIdStr,
+      date: message.date,
+      isOutgoing: message.out,
+      mediaUrl,
+    },
+    { isGroupOrChannel }
+  );
 
-  // Aquecimento de entidade assíncrono em background apenas se realmente ausente no EntityCache
-  if (eventType === 'message') {
+  // Aquecimento de entidade assíncrono em background apenas se realmente ausente no EntityCache (para leads privados)
+  if (eventType === 'message' && !isGroupOrChannel) {
     scheduleEntityWarmup(client, message, instanceId);
   }
 }
@@ -276,9 +284,12 @@ function mapTypingGranularEvent(actionName: string): string | null {
   return null;
 }
 
-function hasSubscribedWebhook(webhooks: any[], eventNames: string[]): boolean {
+function hasSubscribedWebhook(webhooks: any[], eventNames: string[], isGroupOrChannel = false): boolean {
   for (const wh of webhooks) {
     try {
+      const ignoreGroups = wh.ignoreGroups !== undefined ? Boolean(wh.ignoreGroups) : true;
+      if (isGroupOrChannel && ignoreGroups) continue;
+
       const events: string[] = typeof wh.events === 'string' ? JSON.parse(wh.events) : wh.events;
       if (Array.isArray(events) && (events.includes('*') || eventNames.some((n) => events.includes(n)))) {
         return true;
@@ -302,19 +313,28 @@ export async function handleRawEvent(instanceId: string, event: Api.TypeUpdate, 
     }
 
     // ── Ações de Usuário (Digitando, Áudio, Foto, Vídeo, Documento) ───────────
-    if (event.className === 'UpdateUserTyping' || event.className === 'UpdateChatUserTyping') {
+    if (
+      event.className === 'UpdateUserTyping' ||
+      event.className === 'UpdateChatUserTyping' ||
+      event.className === 'UpdateChannelUserTyping'
+    ) {
+      const isGroupOrChannel =
+        event.className === 'UpdateChatUserTyping' || event.className === 'UpdateChannelUserTyping';
       const actionName = (event as any).action?.className || '';
       const granularEvent = mapTypingGranularEvent(actionName);
       const targetEvents = granularEvent ? ['typing', granularEvent] : ['typing'];
 
-      // Early-exit usando cache RAM/Redis: se nenhum webhook escuta typing, sai em < 0.05ms
+      // Early-exit usando cache RAM/Redis: se nenhum webhook escuta typing (ou ignora grupos), sai em < 0.05ms
       const webhooks = await getCachedWebhooks(instanceId);
-      if (!webhooks || webhooks.length === 0 || !hasSubscribedWebhook(webhooks, targetEvents)) {
+      if (!webhooks || webhooks.length === 0 || !hasSubscribedWebhook(webhooks, targetEvents, isGroupOrChannel)) {
         return;
       }
 
-      const userId = (event as any).userId?.toString();
-      const chatId = (event as any).chatId?.toString() || userId;
+      const rawFromUserId = (event as any).fromId?.userId?.toString();
+      const userId = (event as any).userId?.toString() || rawFromUserId;
+      const rawChatId = (event as any).chatId?.toString();
+      const rawChannelId = (event as any).channelId?.toString();
+      const chatId = rawChannelId ? `-100${rawChannelId}` : rawChatId ? `-${rawChatId}` : userId;
       const phone = userId ? userPhoneCache.get(userId) || '' : '';
 
       const actionData = {
@@ -324,25 +344,31 @@ export async function handleRawEvent(instanceId: string, event: Api.TypeUpdate, 
         action: actionName,
       };
 
-      await dispatchWebhook(instanceId, 'typing', actionData);
+      await dispatchWebhook(instanceId, 'typing', actionData, { isGroupOrChannel });
       if (granularEvent) {
-        await dispatchWebhook(instanceId, granularEvent, actionData);
+        await dispatchWebhook(instanceId, granularEvent, actionData, { isGroupOrChannel });
       }
       return;
     }
 
     // ── Mensagens Deletadas ──────────────────────────────────────────────────
     if (event.className === 'UpdateDeleteMessages' || event.className === 'UpdateDeleteChannelMessages') {
+      const isGroupOrChannel = event.className === 'UpdateDeleteChannelMessages';
       const webhooks = await getCachedWebhooks(instanceId);
-      if (!webhooks || webhooks.length === 0 || !hasSubscribedWebhook(webhooks, ['deleted_message'])) {
+      if (!webhooks || webhooks.length === 0 || !hasSubscribedWebhook(webhooks, ['deleted_message'], isGroupOrChannel)) {
         return;
       }
 
-      await dispatchWebhook(instanceId, 'deleted_message', {
-        messages: (event as any).messages,
-        channelId: (event as any).channelId?.toString(),
-        phone: '',
-      });
+      await dispatchWebhook(
+        instanceId,
+        'deleted_message',
+        {
+          messages: (event as any).messages,
+          channelId: (event as any).channelId?.toString(),
+          phone: '',
+        },
+        { isGroupOrChannel }
+      );
       return;
     }
   } catch (err: any) {

@@ -46,7 +46,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
             url: wh.url,
             events: wh.events,
             active: wh.active,
-            includeOutgoing: wh.includeOutgoing
+            includeOutgoing: wh.includeOutgoing,
+            ignoreGroups: wh.ignoreGroups
           }))
         }
       },

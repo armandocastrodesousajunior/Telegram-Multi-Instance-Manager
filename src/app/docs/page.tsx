@@ -268,13 +268,15 @@ export default function DocsPage() {
             { name: "url", type: "string", description: "URL HTTPS pública de destino que receberá os POSTs de eventos.", required: true },
             { name: "name", type: "string", description: "Nome identificador do webhook (ex: 'N8N Automação').", required: false },
             { name: "events", type: "string[]", description: "Array com nomes dos eventos desejados (ex: ['message', 'chat.typing', 'call.ended']). Padrão: ['message'].", required: false },
-            { name: "includeOutgoing", type: "boolean", description: "Se true, despacha também mensagens enviadas pela própria instância. Padrão: true.", required: false }
+            { name: "includeOutgoing", type: "boolean", description: "Se true, despacha também mensagens enviadas pela própria instância. Padrão: true.", required: false },
+            { name: "ignoreGroups", type: "boolean", description: "Se true, ignora mensagens e eventos vindos de grupos, supergrupos e canais. Padrão: true.", required: false }
           ],
           exampleJson: {
             name: "N8N Automação",
             url: "https://meu-n8n.com/webhook/telegram",
             events: ["message", "chat.typing", "call.ended"],
-            includeOutgoing: true
+            includeOutgoing: true,
+            ignoreGroups: true
           },
           responseExample: {
             id: "wh-9912",
@@ -284,6 +286,7 @@ export default function DocsPage() {
             events: ["message", "chat.typing", "call.ended"],
             active: true,
             includeOutgoing: true,
+            ignoreGroups: true,
             createdAt: "2026-10-04T12:00:00.000Z"
           }
         };
@@ -310,6 +313,7 @@ export default function DocsPage() {
               events: ["message", "call.ended"],
               active: true,
               includeOutgoing: true,
+              ignoreGroups: true,
               createdAt: "2026-10-04T12:00:00.000Z"
             }
           ]

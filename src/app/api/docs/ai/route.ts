@@ -525,7 +525,8 @@ export async function GET(req: NextRequest) {
         { field: "url", type: "string", required: true, description: "URL HTTPS pública de destino que receberá os POSTs de eventos" },
         { field: "name", type: "string", required: false, description: "Nome identificador do webhook (ex: 'N8N Automação')" },
         { field: "events", type: "string[]", required: false, description: "Array com nomes dos eventos desejados (ex: ['message', 'chat.typing', 'call.ended']). Padrão: ['message']" },
-        { field: "includeOutgoing", type: "boolean", required: false, description: "Se true, despacha também mensagens enviadas pela própria instância. Padrão: true" }
+        { field: "includeOutgoing", type: "boolean", required: false, description: "Se true, despacha também mensagens enviadas pela própria instância. Padrão: true" },
+        { field: "ignoreGroups", type: "boolean", required: false, description: "Se true, ignora mensagens e eventos de grupos, supergrupos e canais. Padrão: true" }
       ]
     },
     "webhooks-list": {

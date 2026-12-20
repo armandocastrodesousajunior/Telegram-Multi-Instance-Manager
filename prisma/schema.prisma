@@ -116,6 +116,7 @@ model Webhook {
   events          String   // JSON-encoded string[]
   active          Boolean  @default(true)
   includeOutgoing Boolean  @default(true)
+  ignoreGroups    Boolean  @default(true)
   createdAt       DateTime @default(now())
 }
 
