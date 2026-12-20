@@ -5,6 +5,7 @@ import { telegramManager } from '@/lib/telegram/client';
 import { Api } from 'telegram';
 import { StringSession } from 'telegram/sessions';
 import { invalidateInstanceStatusCache } from '@/lib/telegram/status';
+import { invalidateInstanceSettingsCache } from '@/lib/telegram/utils';
 
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   let authInstanceId = undefined;
@@ -73,6 +74,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     });
 
     await invalidateInstanceStatusCache(id);
+    await invalidateInstanceSettingsCache(id);
+    telegramManager.activateSyncForInstance(id, client);
 
     return NextResponse.json({ success: true, status: 'connected' });
   } catch (err: any) {

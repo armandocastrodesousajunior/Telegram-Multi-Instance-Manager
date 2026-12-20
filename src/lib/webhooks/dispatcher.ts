@@ -7,6 +7,32 @@ interface WebhookDispatchOptions {
   baseDelayMs?: number;
 }
 
+class OutboundSemaphore {
+  private active = 0;
+  private waiting: Array<() => void> = [];
+
+  private getLimit(): number {
+    return Math.max(1, parseInt(process.env.WEBHOOK_MAX_CONCURRENCY || '50', 10) || 50);
+  }
+
+  async run<T>(task: () => Promise<T>): Promise<T> {
+    const limit = this.getLimit();
+    if (this.active >= limit) {
+      await new Promise<void>((resolve) => this.waiting.push(resolve));
+    }
+    this.active++;
+    try {
+      return await task();
+    } finally {
+      this.active--;
+      const next = this.waiting.shift();
+      if (next) next();
+    }
+  }
+}
+
+const outboundSemaphore = new OutboundSemaphore();
+
 function getWebhookConfig(): Required<WebhookDispatchOptions> {
   const maxRetries = Math.max(1, parseInt(process.env.WEBHOOK_MAX_RETRIES || '3', 10));
   const timeoutMs = Math.max(1000, parseInt(process.env.WEBHOOK_TIMEOUT_MS || '15000', 10));
@@ -32,32 +58,38 @@ async function dispatchSingleWebhookWithRetry(
   let lastError: any = null;
 
   for (let attempt = 1; attempt <= maxRetries; attempt++) {
-    const controller = new AbortController();
-    const timeoutTimer = setTimeout(() => controller.abort(), timeoutMs);
-
     try {
-      const response = await fetch(webhook.url, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'User-Agent': 'HotTelegram-WebhookDispatcher/2.0'
-        },
-        body: payloadStr,
-        signal: controller.signal
+      const { response, rawBody } = await outboundSemaphore.run(async () => {
+        const controller = new AbortController();
+        const timeoutTimer = setTimeout(() => controller.abort(), timeoutMs);
+        try {
+          const res = await fetch(webhook.url, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'User-Agent': 'HotTelegram-WebhookDispatcher/2.0'
+            },
+            body: payloadStr,
+            signal: controller.signal
+          });
+
+          let parsedBody: any = null;
+          try {
+            parsedBody = await res.json();
+          } catch {
+            try {
+              const text = await res.text();
+              if (text) parsedBody = { message: text.substring(0, 500) };
+            } catch {}
+          }
+          return { response: res, rawBody: parsedBody };
+        } finally {
+          clearTimeout(timeoutTimer);
+        }
       });
 
-      clearTimeout(timeoutTimer);
       lastStatus = response.status;
-
-      try {
-        lastResponseBody = await response.json();
-      } catch (e) {
-        // Resposta não é JSON, tenta texto curto
-        try {
-          const text = await response.text();
-          if (text) lastResponseBody = { message: text.substring(0, 500) };
-        } catch {}
-      }
+      lastResponseBody = rawBody;
 
       // Sucesso (HTTP 2xx)
       if (response.ok) {
@@ -90,7 +122,6 @@ async function dispatchSingleWebhookWithRetry(
 
       lastError = new Error(`HTTP ${response.status}`);
     } catch (err: any) {
-      clearTimeout(timeoutTimer);
       lastError = err;
       lastStatus = err?.name === 'AbortError' ? 408 : 500;
       lastResponseBody = { error: err.message, name: err?.name };
